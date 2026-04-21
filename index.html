@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>認譜小老師</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
+    <style>
+        :root {
+            --bg: #0f0f14;
+            --surface: #1a1a24;
+            --surface2: #22223a;
+            --border: #2e2e48;
+            --accent: #7c6af7;
+            --accent2: #f97066;
+            --accent3: #4ade80;
+            --text: #e8e8f0;
+            --text-muted: #7878a0;
+            --correct: #4ade80;
+            --wrong: #f97066;
+            --streak: #facc15;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 24px 16px 60px;
+        }
+
+        /* ── Background grid ── */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(124,106,247,.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(124,106,247,.05) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .wrapper {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 640px;
+        }
+
+        /* ── Header ── */
+        header {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        header h1 {
+            font-size: 2.2rem;
+            font-weight: 900;
+            letter-spacing: -1px;
+            background: linear-gradient(135deg, #a78bfa, #7c6af7 50%, #f97066);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: .9rem;
+            margin-top: 4px;
+            font-family: 'Space Mono', monospace;
+        }
+
+        /* ── Cards ── */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+
+        /* ── Stats Row ── */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .stat-box {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 8px;
+            text-align: center;
+        }
+
+        .stat-box .val {
+            font-family: 'Space Mono', monospace;
+            font-size: 1.5rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .stat-box .lbl {
+            font-size: .7rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .stat-box.accent .val { color: var(--accent); }
+        .stat-box.correct .val { color: var(--correct); }
+        .stat-box.wrong .val { color: var(--wrong); }
+        .stat-box.streak .val { color: var(--streak); }
+
+        /* ── Mode tabs ── */
+        .mode-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .mode-tab {
+            flex: 1;
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface2);
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: .85rem;
+            font-family: 'Noto Sans TC', sans-serif;
+            transition: .2s;
+            text-align: center;
+        }
+
+        .mode-tab.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            font-weight: 700;
+        }
+
+        /* ── Setup ── */
+        .setup-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-bottom: 14px;
+        }
+
+        label { font-size: .85rem; color: var(--text-muted); }
+
+        select {
+            padding: 8px 12px;
+            font-size: .9rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface2);
+            color: var(--text);
+            font-family: 'Noto Sans TC', sans-serif;
+            cursor: pointer;
+        }
+
+        select:disabled { opacity: .4; cursor: not-allowed; }
+
+        /* ── Difficulty pills ── */
+        .diff-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .diff-pill {
+            padding: 6px 16px;
+            border-radius: 99px;
+            border: 1px solid var(--border);
+            background: var(--surface2);
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: .8rem;
+            transition: .2s;
+        }
+
+        .diff-pill.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            font-weight: 700;
+        }
+
+        /* ── Staff ── */
+        #staff-container {
+            background: #fff;
+            border-radius: 12px;
+            padding: 12px;
+            min-height: 180px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        #staff svg { max-width: 100%; }
+
+        /* ── Timer bar ── */
+        .timer-wrap {
+            margin-bottom: 12px;
+        }
+
+        .timer-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        #timer-label {
+            font-family: 'Space Mono', monospace;
+            font-size: 1.1rem;
+            color: var(--text);
+        }
+
+        #timer-label span { color: var(--accent2); font-size: 1.4rem; }
+
+        .timer-bar-bg {
+            height: 8px;
+            background: var(--surface2);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        #timer-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--accent2));
+            border-radius: 99px;
+            transition: width .9s linear, background .3s;
+            width: 100%;
+        }
+
+        /* ── Feedback ── */
+        #feedback {
+            font-size: 1.3rem;
+            font-weight: 700;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            transition: .3s;
+        }
+
+        #feedback.correct { color: var(--correct); background: rgba(74,222,128,.1); }
+        #feedback.wrong   { color: var(--wrong);   background: rgba(249,112,102,.1); }
+        #feedback.neutral { color: var(--text-muted); }
+
+        /* ── Detected ── */
+        #detected-note {
+            font-family: 'Space Mono', monospace;
+            font-size: .85rem;
+            color: var(--text-muted);
+            text-align: center;
+            margin-bottom: 16px;
+            min-height: 20px;
+        }
+
+        /* ── Buttons ── */
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .btn {
+            padding: 13px 32px;
+            font-size: 1rem;
+            font-family: 'Noto Sans TC', sans-serif;
+            font-weight: 700;
+            border: none;
+            border-radius: 99px;
+            cursor: pointer;
+            transition: .2s;
+            letter-spacing: .5px;
+        }
+
+        .btn:active { transform: translateY(2px); }
+
+        #start-btn {
+            background: linear-gradient(135deg, #7c6af7, #a78bfa);
+            color: #fff;
+            box-shadow: 0 4px 20px rgba(124,106,247,.4);
+        }
+
+        #stop-btn {
+            background: var(--surface2);
+            color: var(--accent2);
+            border: 1px solid var(--accent2);
+            display: none;
+        }
+
+        /* ── Keyboard hint ── */
+        .keyboard-hint {
+            display: none;
+            margin-top: 16px;
+            padding: 14px;
+            background: var(--surface2);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        .keyboard-hint h4 {
+            font-size: .8rem;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .keys-grid {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .key-chip {
+            padding: 4px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            font-family: 'Space Mono', monospace;
+            font-size: .8rem;
+            color: var(--text);
+        }
+
+        .key-chip.target {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(124,106,247,.1);
+        }
+
+        /* ── History ── */
+        .history-card {
+            margin-top: 16px;
+        }
+
+        .history-card h3 {
+            font-size: .9rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: var(--surface2);
+            border-radius: 8px;
+            font-family: 'Space Mono', monospace;
+            font-size: .8rem;
+        }
+
+        .history-item .result { font-weight: 700; }
+        .history-item .result.c { color: var(--correct); }
+        .history-item .result.w { color: var(--wrong); }
+
+        /* ── Wrong notes summary ── */
+        .wrong-notes-wrap {
+            margin-top: 12px;
+        }
+
+        .wrong-notes-wrap h4 {
+            font-size: .8rem;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        .wrong-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .wrong-chip {
+            padding: 4px 12px;
+            border-radius: 99px;
+            background: rgba(249,112,102,.15);
+            border: 1px solid rgba(249,112,102,.3);
+            color: var(--wrong);
+            font-size: .8rem;
+            font-family: 'Space Mono', monospace;
+        }
+
+        /* ── Scrollbar ── */
+        .history-list::-webkit-scrollbar { width: 4px; }
+        .history-list::-webkit-scrollbar-track { background: transparent; }
+        .history-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+        /* ── Anim ── */
+        @keyframes pop {
+            0%   { transform: scale(.8); opacity: 0; }
+            60%  { transform: scale(1.1); }
+            100% { transform: scale(1);  opacity: 1; }
+        }
+
+        .pop { animation: pop .25s ease forwards; }
+
+        /* ── Toast ── */
+        #toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px 24px;
+            border-radius: 99px;
+            font-size: .9rem;
+            transition: .3s;
+            z-index: 999;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        #toast.show { transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <header>
+        <h1>🎵 認譜小老師</h1>
+        <p>SIGHT-READING TRAINER</p>
+    </header>
+
+    <!-- Stats -->
+    <div class="stats-row">
+        <div class="stat-box accent">
+            <div class="val" id="stat-session">0</div>
+            <div class="lbl">本局題數</div>
+        </div>
+        <div class="stat-box correct">
+            <div class="val" id="stat-correct">0</div>
+            <div class="lbl">答對</div>
+        </div>
+        <div class="stat-box wrong">
+            <div class="val" id="stat-wrong">0</div>
+            <div class="lbl">答錯</div>
+        </div>
+        <div class="stat-box streak">
+            <div class="val" id="stat-streak">0</div>
+            <div class="lbl">🔥連續</div>
+        </div>
+    </div>
+
+    <!-- Main Card -->
+    <div class="card">
+        <!-- Mode tabs -->
+        <div class="mode-tabs">
+            <div class="mode-tab active" data-mode="timed" onclick="setMode('timed')">⏱ 計時模式</div>
+            <div class="mode-tab" data-mode="free" onclick="setMode('free')">🎯 練習模式</div>
+            <div class="mode-tab" data-mode="blitz" onclick="setMode('blitz')">⚡ 60秒挑戰</div>
+        </div>
+
+        <!-- Difficulty -->
+        <div class="diff-row">
+            <div class="diff-pill active" data-diff="beginner" onclick="setDiff('beginner')">初級 C4–G4</div>
+            <div class="diff-pill" data-diff="mid" onclick="setDiff('mid')">中級 C3–C5</div>
+            <div class="diff-pill" data-diff="adv" onclick="setDiff('adv')">高級 B1–D6</div>
+            <div class="diff-pill" data-diff="custom" onclick="setDiff('custom')">自訂</div>
+        </div>
+
+        <!-- Custom range (hidden by default) -->
+        <div class="setup-row" id="custom-range" style="display:none;">
+            <label>範圍：</label>
+            <select id="start-note-select" class="range-ui"></select>
+            <span style="color:var(--text-muted)">至</span>
+            <select id="end-note-select" class="range-ui"></select>
+        </div>
+
+        <!-- Staff -->
+        <div id="staff-container">
+            <div id="staff"></div>
+        </div>
+
+        <!-- Timer -->
+        <div class="timer-wrap" id="timer-wrap">
+            <div class="timer-top">
+                <div id="timer-label">秒數：<span id="timer-num">--</span></div>
+                <div id="mode-badge" style="font-size:.8rem;color:var(--text-muted);">計時模式</div>
+            </div>
+            <div class="timer-bar-bg">
+                <div id="timer-bar"></div>
+            </div>
+        </div>
+
+        <!-- Feedback -->
+        <div id="feedback" class="neutral">設定難度後按開始</div>
+
+        <!-- Detected -->
+        <div id="detected-note">目前偵測：等待中...</div>
+
+        <!-- Buttons -->
+        <div class="btn-row">
+            <button id="start-btn" class="btn" onclick="handleStart()">🎹 開始挑戰</button>
+            <button id="stop-btn" class="btn" onclick="stopTest()">■ 停止</button>
+        </div>
+
+        <!-- Keyboard hint (shows during test) -->
+        <div class="keyboard-hint" id="keyboard-hint">
+            <h4>目前練習範圍內的音符</h4>
+            <div class="keys-grid" id="keys-grid"></div>
+        </div>
+    </div>
+
+    <!-- History Card -->
+    <div class="card history-card" id="history-card">
+        <h3>📋 本局作答紀錄</h3>
+        <div class="history-list" id="history-list">
+            <div style="color:var(--text-muted);font-size:.85rem;text-align:center;padding:16px 0;">還沒有紀錄，開始挑戰吧！</div>
+        </div>
+
+        <div class="wrong-notes-wrap" id="wrong-wrap" style="display:none;">
+            <h4>需要加強的音符：</h4>
+            <div class="wrong-chips" id="wrong-chips"></div>
+        </div>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── VexFlow ───
+const { Renderer, Stave, StaveNote, Formatter, Accidental } = Vex.Flow;
+
+// ─── State ───
+let targetNote = "";
+let timeLeft = 10;
+let blitzLeft = 60;
+let timerInterval;
+let blitzInterval;
+let audioContext, analyser;
+let isPlaying = false;
+let currentNotesPool = [];
+let mode = "timed";   // timed | free | blitz
+let diff = "beginner";
+
+// Stats
+let sessionTotal = 0, sessionCorrect = 0, sessionWrong = 0, streak = 0;
+let wrongNotes = {};
+let historyLog = [];
+let questionStart;
+
+const noteNames = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+// AudioContext + pitch nodes
+let audioCtxReady = false;
+
+// ─── Difficulty presets ───
+const DIFFS = {
+    beginner: { min: 60, max: 67, label: "初級" }, // C4–G4
+    mid:      { min: 48, max: 72, label: "中級" }, // C3–C5
+    adv:      { min: 35, max: 86, label: "高級" }, // B1–D6
+    custom:   { min: null, max: null, label: "自訂" }
+};
+
+// ─── Init selects ───
+function initDropdowns() {
+    const ss = document.getElementById("start-note-select");
+    const es = document.getElementById("end-note-select");
+    for (let i = 35; i <= 86; i++) {
+        const name = noteNames[i % 12];
+        const octave = Math.floor(i / 12) - 1;
+        if (!name.includes("#")) {
+            ss.add(new Option(`${name}${octave}`, i));
+            es.add(new Option(`${name}${octave}`, i));
+        }
+    }
+    ss.value = 60; es.value = 72;
+}
+
+// ─── Mode / Diff setters ───
+function setMode(m) {
+    mode = m;
+    document.querySelectorAll(".mode-tab").forEach(t => t.classList.toggle("active", t.dataset.mode === m));
+    document.getElementById("mode-badge").textContent =
+        m === "timed" ? "每題 10 秒" : m === "free" ? "無時間限制" : "60 秒搶答";
+    const tw = document.getElementById("timer-wrap");
+    tw.style.opacity = m === "free" ? "0.3" : "1";
+}
+
+function setDiff(d) {
+    diff = d;
+    document.querySelectorAll(".diff-pill").forEach(p => p.classList.toggle("active", p.dataset.diff === d));
+    const cr = document.getElementById("custom-range");
+    cr.style.display = d === "custom" ? "flex" : "none";
+}
+
+// ─── Build note pool ───
+function buildPool() {
+    let minMidi, maxMidi;
+    if (diff === "custom") {
+        const v1 = parseInt(document.getElementById("start-note-select").value);
+        const v2 = parseInt(document.getElementById("end-note-select").value);
+        minMidi = Math.min(v1, v2); maxMidi = Math.max(v1, v2);
+    } else {
+        minMidi = DIFFS[diff].min; maxMidi = DIFFS[diff].max;
+    }
+    currentNotesPool = [];
+    for (let i = minMidi; i <= maxMidi; i++) {
+        const name = noteNames[i % 12];
+        const octave = Math.floor(i / 12) - 1;
+        if (!name.includes("#")) {
+            currentNotesPool.push({
+                key: `${name}/${octave}`,
+                midi: i,
+                freq: 440 * Math.pow(2, (i - 69) / 12)
+            });
+        }
+    }
+}
+
+// ─── Draw note ───
+function drawNote(noteKey) {
+    const div = document.getElementById("staff");
+    div.innerHTML = "";
+    const renderer = new Renderer(div, Renderer.Backends.SVG);
+    renderer.resize(420, 180);
+    const ctx = renderer.getContext();
+    const [name, octave] = noteKey.split("/");
+    const clef = parseInt(octave) < 4 ? "bass" : "treble";
+    const stave = new Stave(30, 30, 360);
+    stave.addClef(clef).setContext(ctx).draw();
+    const sn = new StaveNote({ clef, keys: [noteKey], duration: "q" });
+    Formatter.FormatAndDraw(ctx, stave, [sn]);
+    div.classList.remove("pop");
+    void div.offsetWidth;
+    div.classList.add("pop");
+}
+
+// ─── Keyboard hint ───
+function renderKeyHint() {
+    const grid = document.getElementById("keys-grid");
+    grid.innerHTML = "";
+    currentNotesPool.forEach(n => {
+        const chip = document.createElement("div");
+        chip.className = "key-chip";
+        chip.id = `chip-${n.key.replace("/","")}`;
+        chip.textContent = n.key.replace("/","");
+        grid.appendChild(chip);
+    });
+}
+
+function highlightChip(key) {
+    document.querySelectorAll(".key-chip").forEach(c => c.classList.remove("target"));
+    const id = `chip-${key.replace("/","")}`;
+    const el = document.getElementById(id);
+    if (el) el.classList.add("target");
+}
+
+// ─── Audio ───
+async function initAudio() {
+    try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioContext = new AC();
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        });
+        if (audioContext.state === "suspended") await audioContext.resume();
+        const mic = audioContext.createMediaStreamSource(stream);
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 4096;
+        mic.connect(analyser);
+        audioCtxReady = true;
+        return true;
+    } catch {
+        alert("麥克風啟動失敗，請確保使用 HTTPS 並允許麥克風權限。");
+        return false;
+    }
+}
+
+// ─── SFX ───
+function playBeep(type) {
+    try {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.connect(g); g.connect(ac.destination);
+        if (type === "correct") {
+            o.frequency.value = 880; g.gain.value = 0.2;
+            o.start(); o.stop(ac.currentTime + 0.15);
+        } else {
+            o.type = "sawtooth";
+            o.frequency.value = 180; g.gain.value = 0.15;
+            o.start(); o.stop(ac.currentTime + 0.3);
+        }
+    } catch {}
+}
+
+// ─── Start ───
+async function handleStart() {
+    if (isPlaying) return;
+    if (!audioCtxReady) {
+        const ok = await initAudio();
+        if (!ok) return;
+    } else {
+        await audioContext.resume();
+    }
+
+    buildPool();
+    if (currentNotesPool.length === 0) { showToast("範圍內沒有可用音符！"); return; }
+
+    // Reset stats
+    sessionTotal = sessionCorrect = sessionWrong = streak = 0;
+    wrongNotes = {}; historyLog = [];
+    updateStats();
+    clearHistory();
+
+    isPlaying = true;
+    document.getElementById("start-btn").style.display = "none";
+    document.getElementById("stop-btn").style.display = "inline-block";
+    document.querySelectorAll(".range-ui,.diff-pill,.mode-tab").forEach(e => e.style.pointerEvents = "none");
+    document.getElementById("keyboard-hint").style.display = "block";
+    renderKeyHint();
+
+    if (mode === "blitz") startBlitz();
+    else nextQuestion();
+}
+
+// ─── Blitz mode (60-second total) ───
+function startBlitz() {
+    blitzLeft = 60;
+    document.getElementById("timer-num").textContent = blitzLeft;
+    document.getElementById("timer-bar").style.width = "100%";
+    blitzInterval = setInterval(() => {
+        if (!isPlaying) { clearInterval(blitzInterval); return; }
+        blitzLeft--;
+        document.getElementById("timer-num").textContent = blitzLeft;
+        document.getElementById("timer-bar").style.width = (blitzLeft / 60 * 100) + "%";
+        if (blitzLeft <= 0) {
+            clearInterval(blitzInterval);
+            endBlitz();
+        }
+    }, 1000);
+    nextQuestion(true);
+}
+
+function endBlitz() {
+    isPlaying = false;
+    clearInterval(timerInterval);
+    stopCleanup();
+    const acc = sessionTotal > 0 ? Math.round(sessionCorrect / sessionTotal * 100) : 0;
+    showToast(`⚡ 60秒結果：${sessionCorrect}題正確，正確率 ${acc}%`);
+    document.getElementById("feedback").textContent = `挑戰結束！正確率 ${acc}%`;
+    document.getElementById("feedback").className = "correct";
+}
+
+// ─── Next question ───
+function nextQuestion(skipTimerReset) {
+    if (!isPlaying) return;
+
+    // Bias: pick wrong notes more often
+    let pool = currentNotesPool;
+    const wrongKeys = Object.keys(wrongNotes);
+    if (wrongKeys.length > 0 && Math.random() < 0.4) {
+        const wk = wrongKeys[Math.floor(Math.random() * wrongKeys.length)];
+        const found = currentNotesPool.find(n => n.key === wk);
+        if (found) pool = [found];
+    }
+
+    const idx = Math.floor(Math.random() * pool.length);
+    const selected = pool[idx];
+    targetNote = selected.key;
+    questionStart = Date.now();
+
+    document.getElementById("feedback").textContent = "請彈奏...";
+    document.getElementById("feedback").className = "neutral";
+    highlightChip(targetNote);
+    drawNote(targetNote);
+
+    if (mode === "timed" && !skipTimerReset) startPerQuestionTimer();
+    else if (mode === "free") {
+        document.getElementById("timer-num").textContent = "∞";
+        document.getElementById("timer-bar").style.width = "100%";
+    } else if (mode === "blitz") {
+        // blitz: no per-question timer, just blitz countdown
+    }
+
+    updatePitch();
+}
+
+// ─── Per-question timer (timed mode) ───
+function startPerQuestionTimer() {
+    clearInterval(timerInterval);
+    timeLeft = 10;
+    document.getElementById("timer-num").textContent = timeLeft;
+    document.getElementById("timer-bar").style.width = "100%";
+    timerInterval = setInterval(() => {
+        if (!isPlaying) { clearInterval(timerInterval); return; }
+        timeLeft--;
+        document.getElementById("timer-num").textContent = timeLeft;
+        document.getElementById("timer-bar").style.width = (timeLeft / 10 * 100) + "%";
+        if (timeLeft <= 8) document.getElementById("timer-bar").style.background = "linear-gradient(90deg, #facc15, #f97066)";
+        if (timeLeft <= 0) handleTimeout();
+    }, 1000);
+}
+
+function handleTimeout() {
+    if (!isPlaying) return;
+    clearInterval(timerInterval);
+    recordResult(false);
+    playBeep("wrong");
+    streak = 0;
+    sessionWrong++;
+    updateStats();
+    document.getElementById("feedback").textContent = `時間到！答案是 ${targetNote.replace("/","")}`;
+    document.getElementById("feedback").className = "wrong";
+    setTimeout(() => { if (isPlaying) nextQuestion(); }, 2000);
+}
+
+// ─── Pitch detection ───
+function updatePitch() {
+    if (!isPlaying) return;
+    const buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    const freq = autoCorrelate(buf, audioContext.sampleRate);
+
+    if (freq !== -1) {
+        const n = Math.round(12 * (Math.log2(freq / 440))) + 69;
+        const detName = noteNames[n % 12];
+        const detOct = Math.floor(n / 12) - 1;
+        const detFull = detName + detOct;
+        document.getElementById("detected-note").textContent = `目前偵測：${detFull} (${Math.round(freq)} Hz)`;
+
+        if (detFull === targetNote.replace("/","")) {
+            handleCorrect();
+            return;
+        }
+    }
+    requestAnimationFrame(updatePitch);
+}
+
+function handleCorrect() {
+    if (!isPlaying) return;
+    clearInterval(timerInterval);
+    playBeep("correct");
+    streak++;
+    sessionCorrect++;
+    sessionTotal++;
+    recordResult(true);
+    updateStats();
+
+    let msg = "✓ 正確！";
+    if (streak >= 5) msg = `🔥 ${streak} 連勝！`;
+    document.getElementById("feedback").textContent = msg;
+    document.getElementById("feedback").className = "correct";
+
+    const delay = mode === "blitz" ? 600 : 1000;
+    setTimeout(() => {
+        if (isPlaying) {
+            if (mode === "blitz") nextQuestion(true);
+            else nextQuestion();
+        }
+    }, delay);
+}
+
+// ─── Record history ───
+function recordResult(correct) {
+    const elapsed = ((Date.now() - questionStart) / 1000).toFixed(1);
+    const note = targetNote.replace("/","");
+    historyLog.unshift({ note, correct, elapsed });
+
+    if (!correct) {
+        wrongNotes[targetNote] = (wrongNotes[targetNote] || 0) + 1;
+    }
+
+    if (!correct) sessionWrong++;
+    renderHistory();
+}
+
+function renderHistory() {
+    const list = document.getElementById("history-list");
+    if (historyLog.length === 0) {
+        list.innerHTML = `<div style="color:var(--text-muted);font-size:.85rem;text-align:center;padding:16px 0;">還沒有紀錄</div>`;
+    } else {
+        list.innerHTML = historyLog.slice(0, 20).map((h, i) => `
+            <div class="history-item">
+                <span style="color:var(--text-muted);font-size:.7rem;">#${historyLog.length - i}</span>
+                <span style="font-size:1rem;font-weight:700;">${h.note}</span>
+                <span>${h.elapsed}s</span>
+                <span class="result ${h.correct ? 'c' : 'w'}">${h.correct ? '✓ 答對' : '✗ 答錯'}</span>
+            </div>
+        `).join("");
+    }
+
+    // Wrong notes summary
+    const wk = Object.entries(wrongNotes).sort((a,b) => b[1]-a[1]);
+    const ww = document.getElementById("wrong-wrap");
+    if (wk.length > 0) {
+        ww.style.display = "block";
+        document.getElementById("wrong-chips").innerHTML = wk.map(([k,v]) =>
+            `<div class="wrong-chip">${k.replace("/","")} ×${v}</div>`
+        ).join("");
+    } else {
+        ww.style.display = "none";
+    }
+}
+
+function clearHistory() {
+    historyLog = [];
+    document.getElementById("history-list").innerHTML =
+        `<div style="color:var(--text-muted);font-size:.85rem;text-align:center;padding:16px 0;">還沒有紀錄，開始挑戰吧！</div>`;
+    document.getElementById("wrong-wrap").style.display = "none";
+}
+
+// ─── Update stats display ───
+function updateStats() {
+    document.getElementById("stat-session").textContent = sessionCorrect + sessionWrong;
+    document.getElementById("stat-correct").textContent = sessionCorrect;
+    document.getElementById("stat-wrong").textContent = sessionWrong;
+    document.getElementById("stat-streak").textContent = streak;
+}
+
+// ─── Stop ───
+function stopTest() {
+    isPlaying = false;
+    clearInterval(timerInterval);
+    clearInterval(blitzInterval);
+    stopCleanup();
+
+    const acc = (sessionCorrect + sessionWrong) > 0
+        ? Math.round(sessionCorrect / (sessionCorrect + sessionWrong) * 100) : 0;
+    document.getElementById("feedback").textContent = `測驗結束！正確率 ${acc}%`;
+    document.getElementById("feedback").className = "neutral";
+    document.getElementById("timer-num").textContent = "--";
+    document.getElementById("timer-bar").style.width = "100%";
+    document.getElementById("detected-note").textContent = "目前偵測：等待中...";
+    showToast(`結束！答對 ${sessionCorrect} 題，正確率 ${acc}%`);
+}
+
+function stopCleanup() {
+    document.getElementById("start-btn").style.display = "inline-block";
+    document.getElementById("stop-btn").style.display = "none";
+    document.querySelectorAll(".range-ui,.diff-pill,.mode-tab").forEach(e => e.style.pointerEvents = "");
+    document.getElementById("keyboard-hint").style.display = "none";
+    document.getElementById("timer-bar").style.background = "linear-gradient(90deg, var(--accent), var(--accent2))";
+}
+
+// ─── AutoCorrelate pitch ───
+function autoCorrelate(buf, sr) {
+    let SIZE = buf.length, rms = 0;
+    for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / SIZE);
+    if (rms < 0.015) return -1;
+    let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+    for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+    for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+    buf = buf.slice(r1, r2);
+    SIZE = buf.length;
+    const c = new Array(SIZE).fill(0);
+    for (let i = 0; i < SIZE; i++)
+        for (let j = 0; j < SIZE - i; j++) c[i] += buf[j] * buf[j + i];
+    let d = 0;
+    while (c[d] > c[d + 1]) d++;
+    let maxval = -1, maxpos = -1;
+    for (let i = d; i < SIZE; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+    return sr / maxpos;
+}
+
+// ─── Toast ───
+function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+// ─── Boot ───
+initDropdowns();
+setMode("timed");
+setDiff("beginner");
+drawNote("C/4");
+</script>
+</body>
+</html>
