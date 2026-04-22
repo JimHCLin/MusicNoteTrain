@@ -205,12 +205,17 @@
         #staff-container {
             background: #fff;
             border-radius: 12px;
-            padding: 12px;
+            padding: 12px 8px;
             min-height: 180px;
             display: flex;
             justify-content: center;
             align-items: center;
             margin-bottom: 16px;
+            overflow-x: auto;
+        }
+
+        #staff-container.grand-mode {
+            min-height: 280px;
         }
 
         #staff svg { max-width: 100%; }
@@ -487,13 +492,23 @@
             <div class="mode-tab" data-mode="blitz" onclick="setMode('blitz')">⚡ 60秒挑戰</div>
         </div>
 
+        <!-- Clef selection -->
+        <div class="diff-row" id="clef-row">
+            <div class="diff-pill clef-pill active" data-clef="treble" onclick="setClef('treble')">🎼 高音譜</div>
+            <div class="diff-pill clef-pill" data-clef="bass" onclick="setClef('bass')">𝄢 低音譜</div>
+            <div class="diff-pill clef-pill" data-clef="grand" onclick="setClef('grand')">🎹 大譜表</div>
+        </div>
+
         <!-- Difficulty -->
         <div class="diff-row">
-            <div class="diff-pill active" data-diff="beginner" onclick="setDiff('beginner')">初級 C4–G4</div>
-            <div class="diff-pill" data-diff="mid" onclick="setDiff('mid')">中級 C3–C5</div>
-            <div class="diff-pill" data-diff="adv" onclick="setDiff('adv')">高級 B1–D6</div>
+            <div class="diff-pill active" data-diff="beginner" onclick="setDiff('beginner')">初級</div>
+            <div class="diff-pill" data-diff="mid" onclick="setDiff('mid')">中級</div>
+            <div class="diff-pill" data-diff="adv" onclick="setDiff('adv')">高級</div>
             <div class="diff-pill" data-diff="custom" onclick="setDiff('custom')">自訂</div>
         </div>
+
+        <!-- Diff range label -->
+        <div id="diff-range-label" style="text-align:center;font-size:.78rem;color:var(--text-muted);margin-bottom:10px;font-family:'Space Mono',monospace;"></div>
 
         <!-- Custom range (hidden by default) -->
         <div class="setup-row" id="custom-range" style="display:none;">
@@ -507,6 +522,9 @@
         <div id="staff-container">
             <div id="staff"></div>
         </div>
+
+        <!-- Clef badge shown during test -->
+        <div id="clef-badge" style="display:none;text-align:center;font-size:.75rem;color:var(--text-muted);margin-top:-10px;margin-bottom:6px;font-family:'Space Mono',monospace;"></div>
 
         <!-- Timer -->
         <div class="timer-wrap" id="timer-wrap">
@@ -560,6 +578,7 @@ const { Renderer, Stave, StaveNote, Formatter, Accidental } = Vex.Flow;
 
 // ─── State ───
 let targetNote = "";
+let targetClef = "treble";
 let timeLeft = 10;
 let blitzLeft = 60;
 let timerInterval;
@@ -569,6 +588,7 @@ let isPlaying = false;
 let currentNotesPool = [];
 let mode = "timed";   // timed | free | blitz
 let diff = "beginner";
+let clefMode = "treble"; // treble | bass | grand
 
 // Stats
 let sessionTotal = 0, sessionCorrect = 0, sessionWrong = 0, streak = 0;
@@ -581,12 +601,26 @@ const noteNames = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 // AudioContext + pitch nodes
 let audioCtxReady = false;
 
-// ─── Difficulty presets ───
+// ─── Difficulty presets (per clef) ───
 const DIFFS = {
-    beginner: { min: 60, max: 67, label: "初級" }, // C4–G4
-    mid:      { min: 48, max: 72, label: "中級" }, // C3–C5
-    adv:      { min: 35, max: 86, label: "高級" }, // B1–D6
-    custom:   { min: null, max: null, label: "自訂" }
+    treble: {
+        beginner: { min: 60, max: 67, label: "C4–G4（高音）" },
+        mid:      { min: 55, max: 76, label: "G3–E5（高音）" },
+        adv:      { min: 52, max: 81, label: "E3–A5（高音）" },
+        custom:   { min: null, max: null, label: "自訂" }
+    },
+    bass: {
+        beginner: { min: 43, max: 52, label: "G2–E3（低音）" },
+        mid:      { min: 38, max: 57, label: "D2–A3（低音）" },
+        adv:      { min: 33, max: 60, label: "A1–C4（低音）" },
+        custom:   { min: null, max: null, label: "自訂" }
+    },
+    grand: {
+        beginner: { min: 48, max: 67, label: "C3–G4（大譜表）" },
+        mid:      { min: 38, max: 76, label: "D2–E5（大譜表）" },
+        adv:      { min: 33, max: 81, label: "A1–A5（大譜表）" },
+        custom:   { min: null, max: null, label: "自訂" }
+    }
 };
 
 // ─── Init selects ───
@@ -616,12 +650,32 @@ function setMode(m) {
 
 function setDiff(d) {
     diff = d;
-    document.querySelectorAll(".diff-pill").forEach(p => p.classList.toggle("active", p.dataset.diff === d));
+    document.querySelectorAll(".diff-pill:not(.clef-pill)").forEach(p => p.classList.toggle("active", p.dataset.diff === d));
     const cr = document.getElementById("custom-range");
     cr.style.display = d === "custom" ? "flex" : "none";
+    updateDiffLabel();
 }
 
-// ─── Build note pool ───
+function updateDiffLabel() {
+    const preset = (DIFFS[clefMode] || DIFFS.treble)[diff];
+    const lbl = document.getElementById("diff-range-label");
+    if (lbl) lbl.textContent = preset ? `範圍：${preset.label}` : "";
+}
+
+function setClef(c) {
+    clefMode = c;
+    document.querySelectorAll(".clef-pill").forEach(p => p.classList.toggle("active", p.dataset.clef === c));
+    // Update staff container size
+    const sc = document.getElementById("staff-container");
+    sc.classList.toggle("grand-mode", c === "grand");
+    updateDiffLabel();
+    // Redraw preview
+    if (!isPlaying) {
+        if (c === "treble") drawNote("C/4", "treble");
+        else if (c === "bass") drawNote("E/2", "bass");
+        else drawGrandStaff("C/4", "E/2");
+    }
+}
 function buildPool() {
     let minMidi, maxMidi;
     if (diff === "custom") {
@@ -629,31 +683,37 @@ function buildPool() {
         const v2 = parseInt(document.getElementById("end-note-select").value);
         minMidi = Math.min(v1, v2); maxMidi = Math.max(v1, v2);
     } else {
-        minMidi = DIFFS[diff].min; maxMidi = DIFFS[diff].max;
+        const preset = (DIFFS[clefMode] || DIFFS.treble)[diff];
+        minMidi = preset.min; maxMidi = preset.max;
     }
     currentNotesPool = [];
     for (let i = minMidi; i <= maxMidi; i++) {
         const name = noteNames[i % 12];
         const octave = Math.floor(i / 12) - 1;
         if (!name.includes("#")) {
+            let noteClef;
+            if (clefMode === "grand") {
+                noteClef = i >= 60 ? "treble" : "bass";
+            } else {
+                noteClef = clefMode;
+            }
             currentNotesPool.push({
                 key: `${name}/${octave}`,
                 midi: i,
+                clef: noteClef,
                 freq: 440 * Math.pow(2, (i - 69) / 12)
             });
         }
     }
 }
 
-// ─── Draw note ───
-function drawNote(noteKey) {
+// ─── Draw note (single clef) ───
+function drawNote(noteKey, clef) {
     const div = document.getElementById("staff");
     div.innerHTML = "";
     const renderer = new Renderer(div, Renderer.Backends.SVG);
     renderer.resize(420, 180);
     const ctx = renderer.getContext();
-    const [name, octave] = noteKey.split("/");
-    const clef = parseInt(octave) < 4 ? "bass" : "treble";
     const stave = new Stave(30, 30, 360);
     stave.addClef(clef).setContext(ctx).draw();
     const sn = new StaveNote({ clef, keys: [noteKey], duration: "q" });
@@ -661,6 +721,69 @@ function drawNote(noteKey) {
     div.classList.remove("pop");
     void div.offsetWidth;
     div.classList.add("pop");
+}
+
+// ─── Draw grand staff (treble + bass, highlight the active note) ───
+function drawGrandStaff(activeKey, activeClef) {
+    const div = document.getElementById("staff");
+    div.innerHTML = "";
+    const renderer = new Renderer(div, Renderer.Backends.SVG);
+    renderer.resize(440, 280);
+    const ctx = renderer.getContext();
+
+    // Treble stave
+    const trebleStave = new Stave(30, 20, 370);
+    trebleStave.addClef("treble").setContext(ctx).draw();
+
+    // Bass stave
+    const bassStave = new Stave(30, 140, 370);
+    bassStave.addClef("bass").setContext(ctx).draw();
+
+    // Draw brace connecting the two staves (manual line)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(30, 20);
+    ctx.lineTo(30, 220);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#000";
+    ctx.stroke();
+    ctx.restore();
+
+    // Place the active note on the correct stave, rest on the other
+    if (activeClef === "treble") {
+        const activeNote = new StaveNote({ clef: "treble", keys: [activeKey], duration: "q" });
+        Formatter.FormatAndDraw(ctx, trebleStave, [activeNote]);
+        // whole rest on bass
+        const restNote = new StaveNote({ clef: "bass", keys: ["B/2"], duration: "wr" });
+        Formatter.FormatAndDraw(ctx, bassStave, [restNote]);
+    } else {
+        // whole rest on treble
+        const restNote = new StaveNote({ clef: "treble", keys: ["B/4"], duration: "wr" });
+        Formatter.FormatAndDraw(ctx, trebleStave, [restNote]);
+        const activeNote = new StaveNote({ clef: "bass", keys: [activeKey], duration: "q" });
+        Formatter.FormatAndDraw(ctx, bassStave, [activeNote]);
+    }
+
+    div.classList.remove("pop");
+    void div.offsetWidth;
+    div.classList.add("pop");
+}
+
+// ─── Smart draw: dispatches to correct draw function ───
+function drawCurrentNote(noteKey, noteClef) {
+    if (clefMode === "grand") {
+        drawGrandStaff(noteKey, noteClef);
+    } else {
+        drawNote(noteKey, noteClef || clefMode);
+    }
+    // Update clef badge during test
+    const badge = document.getElementById("clef-badge");
+    if (isPlaying && clefMode === "grand") {
+        badge.style.display = "block";
+        badge.textContent = noteClef === "treble" ? "▲ 高音譜（右手）" : "▼ 低音譜（左手）";
+    } else {
+        badge.style.display = "none";
+    }
 }
 
 // ─── Keyboard hint ───
@@ -744,7 +867,7 @@ async function handleStart() {
     isPlaying = true;
     document.getElementById("start-btn").style.display = "none";
     document.getElementById("stop-btn").style.display = "inline-block";
-    document.querySelectorAll(".range-ui,.diff-pill,.mode-tab").forEach(e => e.style.pointerEvents = "none");
+    document.querySelectorAll(".range-ui,.diff-pill,.mode-tab,.clef-pill").forEach(e => e.style.pointerEvents = "none");
     document.getElementById("keyboard-hint").style.display = "block";
     renderKeyHint();
 
@@ -796,12 +919,13 @@ function nextQuestion(skipTimerReset) {
     const idx = Math.floor(Math.random() * pool.length);
     const selected = pool[idx];
     targetNote = selected.key;
+    targetClef = selected.clef || clefMode;
     questionStart = Date.now();
 
     document.getElementById("feedback").textContent = "請彈奏...";
     document.getElementById("feedback").className = "neutral";
     highlightChip(targetNote);
-    drawNote(targetNote);
+    drawCurrentNote(targetNote, targetClef);
 
     if (mode === "timed" && !skipTimerReset) startPerQuestionTimer();
     else if (mode === "free") {
@@ -838,7 +962,7 @@ function handleTimeout() {
     streak = 0;
     sessionWrong++;
     updateStats();
-    document.getElementById("feedback").textContent = `時間到！答案是 ${targetNote.replace("/","")}`;
+    document.getElementById("feedback").textContent = `時間到！答案是 ${targetNote.replace("/","")}${clefMode==="grand"?" ("+( targetClef==="treble"?"高音":"低音")+"譜)":""}`;
     document.getElementById("feedback").className = "wrong";
     setTimeout(() => { if (isPlaying) nextQuestion(); }, 2000);
 }
@@ -966,8 +1090,9 @@ function stopTest() {
 function stopCleanup() {
     document.getElementById("start-btn").style.display = "inline-block";
     document.getElementById("stop-btn").style.display = "none";
-    document.querySelectorAll(".range-ui,.diff-pill,.mode-tab").forEach(e => e.style.pointerEvents = "");
+    document.querySelectorAll(".range-ui,.diff-pill,.mode-tab,.clef-pill").forEach(e => e.style.pointerEvents = "");
     document.getElementById("keyboard-hint").style.display = "none";
+    document.getElementById("clef-badge").style.display = "none";
     document.getElementById("timer-bar").style.background = "linear-gradient(90deg, var(--accent), var(--accent2))";
 }
 
@@ -1003,8 +1128,9 @@ function showToast(msg) {
 // ─── Boot ───
 initDropdowns();
 setMode("timed");
+setClef("treble");
 setDiff("beginner");
-drawNote("C/4");
+drawNote("C/4", "treble");
 </script>
 </body>
 </html>
